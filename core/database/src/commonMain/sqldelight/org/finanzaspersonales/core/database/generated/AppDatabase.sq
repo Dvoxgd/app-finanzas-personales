@@ -1,0 +1,389 @@
+-- ============================================================================
+-- BASELINE SCHEMA v1 (Prompt Maestro v2.0 §8.3 + §8.5 + CycleFrequency)
+-- ============================================================================
+
+-- 1. CONFIGURACION GLOBAL (una sola fila)
+CREATE TABLE app_settings (
+    id TEXT PRIMARY KEY NOT NULL CHECK(id = 'APP_SETTINGS'),
+    cycle_frequency TEXT NOT NULL DEFAULT 'MONTHLY' CHECK(cycle_frequency IN ('MONTHLY', 'SEMIMONTHLY')),
+    billing_cutoff_day INTEGER NOT NULL DEFAULT 1 CHECK(billing_cutoff_day BETWEEN 1 AND 31),
+    billing_cutoff_day_2 INTEGER CHECK(billing_cutoff_day_2 IS NULL OR (billing_cutoff_day_2 > billing_cutoff_day AND billing_cutoff_day_2 <= 31)),
+    default_currency_code TEXT NOT NULL DEFAULT 'PEN' CHECK(length(default_currency_code) = 3 AND default_currency_code = upper(default_currency_code)),
+    device_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'INACTIVE', 'DELETED')),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK(cycle_frequency != 'SEMIMONTHLY' OR (billing_cutoff_day <= 27 AND billing_cutoff_day_2 IS NOT NULL)),
+    CHECK(cycle_frequency != 'MONTHLY' OR billing_cutoff_day_2 IS NULL)
+);
+
+-- 2. CICLOS FINANCIEROS
+CREATE TABLE cycles (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    start_date TEXT NOT NULL CHECK(start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    end_date TEXT NOT NULL CHECK(end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    is_manual_override INTEGER NOT NULL DEFAULT 0 CHECK(is_manual_override IN (0, 1)),
+    state TEXT NOT NULL DEFAULT 'OPEN' CHECK(state IN ('OPEN', 'CLOSED')),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'DELETED')),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK(start_date <= end_date)
+);
+CREATE INDEX idx_cycles_dates_state_status ON cycles(start_date, end_date, state, status);
+CREATE UNIQUE INDEX idx_cycles_unique_start ON cycles(start_date) WHERE status != 'DELETED';
+
+-- 3. CATEGORIAS Y SUBCATEGORIAS (jerarquia maxima de 2 niveles)
+CREATE TABLE categories (
+    id TEXT PRIMARY KEY NOT NULL,
+    parent_id TEXT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('INCOME', 'EXPENSE')),
+    icon TEXT NOT NULL,
+    color_hex TEXT NOT NULL CHECK(length(color_hex) IN (7, 9) AND substr(color_hex, 1, 1) = '#' AND substr(color_hex, 2) NOT GLOB '*[^0-9A-Fa-f]*'),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'INACTIVE', 'DELETED')),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (parent_id) REFERENCES categories(id) ON DELETE RESTRICT,
+    CHECK(id != parent_id)
+);
+CREATE INDEX idx_categories_parent_status ON categories(parent_id, status);
+CREATE INDEX idx_categories_type_status ON categories(type, status);
+
+-- 4. MEDIOS DE PAGO
+CREATE TABLE payment_methods (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'OTHER')),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'INACTIVE', 'DELETED')),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_payment_methods_status ON payment_methods(status);
+
+-- 5. PRESUPUESTOS POR CICLO Y CATEGORIA
+CREATE TABLE budgets (
+    id TEXT PRIMARY KEY NOT NULL,
+    cycle_id TEXT NOT NULL,
+    category_id TEXT NOT NULL,
+    target_type TEXT NOT NULL CHECK(target_type IN ('FIXED_AMOUNT', 'PERCENTAGE')),
+    target_value_raw INTEGER NOT NULL CHECK(target_value_raw > 0),
+    alert_threshold_bps INTEGER NOT NULL DEFAULT 8500 CHECK(alert_threshold_bps BETWEEN 100 AND 10000),
+    description TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'INACTIVE', 'DELETED')),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (cycle_id) REFERENCES cycles(id) ON DELETE RESTRICT,
+    FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
+    CHECK(target_type != 'PERCENTAGE' OR target_value_raw <= 10000)
+);
+CREATE UNIQUE INDEX idx_budgets_unique_active_cycle_category ON budgets(cycle_id, category_id) WHERE status != 'DELETED';
+CREATE INDEX idx_budgets_cycle_status ON budgets(cycle_id, status);
+
+-- 6. TRANSACCIONES CONTABLES
+CREATE TABLE transactions (
+    id TEXT PRIMARY KEY NOT NULL,
+    cycle_id TEXT NOT NULL,
+    category_id TEXT NOT NULL,
+    payment_method_id TEXT NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('INCOME', 'EXPENSE')),
+    amount_minor INTEGER NOT NULL CHECK(amount_minor > 0 AND amount_minor <= 100000000000000),
+    currency_code TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    time_zone_id TEXT NOT NULL,
+    local_date TEXT NOT NULL CHECK(local_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    notes TEXT CHECK(notes IS NULL OR length(notes) <= 1000),
+    adjusts_transaction_id TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'DELETED')),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (cycle_id) REFERENCES cycles(id) ON DELETE RESTRICT,
+    FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
+    FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE RESTRICT,
+    FOREIGN KEY (adjusts_transaction_id) REFERENCES transactions(id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_tx_cycle_type_status ON transactions(cycle_id, type, status);
+CREATE INDEX idx_tx_cycle_category_status ON transactions(cycle_id, category_id, status);
+CREATE INDEX idx_tx_date_status ON transactions(local_date DESC, status);
+CREATE INDEX idx_tx_category ON transactions(category_id);
+
+-- 7. AUDITORIA APPEND-ONLY (D-12)
+CREATE TABLE audit_log (
+    id TEXT PRIMARY KEY NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('CREATE', 'UPDATE', 'STATUS_CHANGE', 'CLOSE', 'ADJUST', 'RESTORE', 'PURGE')),
+    old_value TEXT,
+    new_value TEXT,
+    device_id TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status = 'ACTIVE'),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_audit_entity ON audit_log(entity_type, entity_id, occurred_at);
+
+-- 8. TABLAS TECNICAS DE SINCRONIZACION
+CREATE TABLE sync_outbox (
+    outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    op TEXT NOT NULL CHECK(op IN ('INSERT', 'UPDATE')),
+    occurred_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE TABLE sync_state (
+    target TEXT PRIMARY KEY NOT NULL,
+    remote_id TEXT,
+    last_outbox_id INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE sync_row_map (
+    target TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    row_number INTEGER NOT NULL,
+    PRIMARY KEY (target, entity_type, entity_id)
+);
+
+-- ============================================================================
+-- TRIGGERS DE INTEGRIDAD E INMUTABILIDAD (ERR_* ESTABLES)
+-- ============================================================================
+
+-- ===== CICLOS =====
+CREATE TRIGGER trg_cycles_forbid_physical_delete BEFORE DELETE ON cycles
+BEGIN SELECT RAISE(ABORT, 'ERR_PHYSICAL_DELETE_FORBIDDEN: use status = DELETED'); END;
+
+CREATE TRIGGER trg_cycles_closed_immutable BEFORE UPDATE ON cycles
+WHEN old.state = 'CLOSED'
+BEGIN SELECT RAISE(ABORT, 'ERR_CYCLE_CLOSED: un ciclo CLOSED no puede modificarse, reabrirse ni eliminarse'); END;
+
+CREATE TRIGGER trg_cycles_no_delete_with_active_records BEFORE UPDATE OF status ON cycles
+WHEN new.status = 'DELETED' AND old.status != 'DELETED'
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CYCLE_HAS_ACTIVE_RECORDS: el ciclo tiene transacciones o presupuestos activos')
+  WHERE EXISTS (SELECT 1 FROM transactions WHERE cycle_id = old.id AND status = 'ACTIVE')
+     OR EXISTS (SELECT 1 FROM budgets WHERE cycle_id = old.id AND status != 'DELETED');
+END;
+
+CREATE TRIGGER trg_cycles_no_overlap_insert BEFORE INSERT ON cycles
+WHEN new.status != 'DELETED'
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CYCLE_OVERLAP: el ciclo se solapa con otro')
+  WHERE EXISTS (SELECT 1 FROM cycles c WHERE c.status != 'DELETED' AND c.id != new.id AND c.start_date <= new.end_date AND c.end_date >= new.start_date);
+END;
+
+CREATE TRIGGER trg_cycles_no_overlap_update BEFORE UPDATE OF start_date, end_date, status ON cycles
+WHEN new.status != 'DELETED'
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CYCLE_OVERLAP: el ciclo se solapa con otro')
+  WHERE EXISTS (SELECT 1 FROM cycles c WHERE c.status != 'DELETED' AND c.id != new.id AND c.start_date <= new.end_date AND c.end_date >= new.start_date);
+END;
+
+-- ===== CATEGORIAS =====
+CREATE TRIGGER trg_categories_forbid_physical_delete BEFORE DELETE ON categories
+BEGIN SELECT RAISE(ABORT, 'ERR_PHYSICAL_DELETE_FORBIDDEN: use status = DELETED'); END;
+
+CREATE TRIGGER trg_category_depth_and_type_insert BEFORE INSERT ON categories
+WHEN new.parent_id IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CATEGORY_DEPTH: maximo 2 niveles')
+  WHERE (SELECT parent_id FROM categories WHERE id = new.parent_id) IS NOT NULL;
+  SELECT RAISE(ABORT, 'ERR_CATEGORY_TYPE_MISMATCH: la subcategoria debe tener el tipo del padre')
+  WHERE (SELECT type FROM categories WHERE id = new.parent_id) != new.type;
+END;
+
+CREATE TRIGGER trg_category_depth_and_type_update BEFORE UPDATE OF parent_id, type ON categories
+WHEN new.parent_id IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CATEGORY_DEPTH: maximo 2 niveles')
+  WHERE (SELECT parent_id FROM categories WHERE id = new.parent_id) IS NOT NULL
+     OR EXISTS (SELECT 1 FROM categories WHERE parent_id = new.id AND status != 'DELETED');
+  SELECT RAISE(ABORT, 'ERR_CATEGORY_TYPE_MISMATCH: la subcategoria debe tener el tipo del padre')
+  WHERE (SELECT type FROM categories WHERE id = new.parent_id) != new.type;
+END;
+
+CREATE TRIGGER trg_category_type_immutable BEFORE UPDATE OF type ON categories
+WHEN new.type != old.type
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CATEGORY_TYPE_LOCKED: la categoria tiene transacciones o hijas')
+  WHERE EXISTS (SELECT 1 FROM transactions WHERE category_id = old.id)
+     OR EXISTS (SELECT 1 FROM categories WHERE parent_id = old.id);
+END;
+
+CREATE TRIGGER trg_cascade_soft_delete_subcategories AFTER UPDATE OF status ON categories
+WHEN new.status = 'DELETED' AND old.status != 'DELETED'
+BEGIN
+  UPDATE categories SET status = 'DELETED', version = version + 1, updated_at = new.updated_at
+  WHERE parent_id = new.id AND status != 'DELETED';
+END;
+
+-- ===== MEDIOS DE PAGO =====
+CREATE TRIGGER trg_payment_methods_forbid_physical_delete BEFORE DELETE ON payment_methods
+BEGIN SELECT RAISE(ABORT, 'ERR_PHYSICAL_DELETE_FORBIDDEN: use status = DELETED'); END;
+
+-- ===== PRESUPUESTOS =====
+CREATE TRIGGER trg_budgets_forbid_physical_delete BEFORE DELETE ON budgets
+BEGIN SELECT RAISE(ABORT, 'ERR_PHYSICAL_DELETE_FORBIDDEN: use status = DELETED'); END;
+
+CREATE TRIGGER trg_budgets_insert_guard BEFORE INSERT ON budgets
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CYCLE_NOT_OPEN: solo se registran presupuestos en ciclos OPEN')
+  WHERE (SELECT state FROM cycles WHERE id = new.cycle_id) != 'OPEN' OR (SELECT status FROM cycles WHERE id = new.cycle_id) != 'ACTIVE';
+  SELECT RAISE(ABORT, 'ERR_BUDGET_CATEGORY_INVALID: el presupuesto exige categoria EXPENSE y ACTIVE')
+  WHERE (SELECT type FROM categories WHERE id = new.category_id) != 'EXPENSE' OR (SELECT status FROM categories WHERE id = new.category_id) != 'ACTIVE';
+END;
+
+CREATE TRIGGER trg_budgets_update_guard BEFORE UPDATE ON budgets
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CYCLE_CLOSED: no se modifican presupuestos de un ciclo CLOSED')
+  WHERE (SELECT state FROM cycles WHERE id = old.cycle_id) = 'CLOSED' OR (SELECT state FROM cycles WHERE id = new.cycle_id) != 'OPEN';
+END;
+
+-- ===== TRANSACCIONES =====
+CREATE TRIGGER trg_tx_forbid_physical_delete BEFORE DELETE ON transactions
+BEGIN SELECT RAISE(ABORT, 'ERR_PHYSICAL_DELETE_FORBIDDEN: use status = DELETED'); END;
+
+CREATE TRIGGER trg_tx_insert_guard BEFORE INSERT ON transactions
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CYCLE_NOT_OPEN: solo se registran transacciones en un ciclo OPEN')
+  WHERE (SELECT state FROM cycles WHERE id = new.cycle_id) != 'OPEN' OR (SELECT status FROM cycles WHERE id = new.cycle_id) != 'ACTIVE';
+  SELECT RAISE(ABORT, 'ERR_TYPE_MISMATCH: transaction.type debe igualar category.type')
+  WHERE (SELECT type FROM categories WHERE id = new.category_id) != new.type;
+  SELECT RAISE(ABORT, 'ERR_CATEGORY_NOT_ACTIVE: la categoria no esta ACTIVE')
+  WHERE (SELECT status FROM categories WHERE id = new.category_id) != 'ACTIVE';
+  SELECT RAISE(ABORT, 'ERR_PAYMENT_METHOD_NOT_ACTIVE: el medio de pago no esta ACTIVE')
+  WHERE (SELECT status FROM payment_methods WHERE id = new.payment_method_id) != 'ACTIVE';
+  SELECT RAISE(ABORT, 'ERR_CURRENCY_MISMATCH: moneda distinta a la de la instalacion')
+  WHERE new.currency_code != (SELECT default_currency_code FROM app_settings LIMIT 1);
+END;
+
+CREATE TRIGGER trg_tx_update_guard BEFORE UPDATE ON transactions
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CYCLE_CLOSED: no se modifican ni eliminan transacciones de un ciclo CLOSED')
+  WHERE (SELECT state FROM cycles WHERE id = old.cycle_id) = 'CLOSED' OR (SELECT state FROM cycles WHERE id = new.cycle_id) != 'OPEN';
+  SELECT RAISE(ABORT, 'ERR_TYPE_MISMATCH: transaction.type debe igualar category.type')
+  WHERE (SELECT type FROM categories WHERE id = new.category_id) != new.type;
+  SELECT RAISE(ABORT, 'ERR_CATEGORY_NOT_ACTIVE: la categoria no esta ACTIVE')
+  WHERE new.category_id != old.category_id AND (SELECT status FROM categories WHERE id = new.category_id) != 'ACTIVE';
+  SELECT RAISE(ABORT, 'ERR_PAYMENT_METHOD_NOT_ACTIVE: el medio de pago no esta ACTIVE')
+  WHERE new.payment_method_id != old.payment_method_id AND (SELECT status FROM payment_methods WHERE id = new.payment_method_id) != 'ACTIVE';
+  SELECT RAISE(ABORT, 'ERR_CURRENCY_MISMATCH: moneda distinta a la de la instalacion')
+  WHERE new.currency_code != (SELECT default_currency_code FROM app_settings LIMIT 1);
+END;
+
+-- ===== CONFIGURACION =====
+CREATE TRIGGER trg_settings_currency_locked BEFORE UPDATE OF default_currency_code ON app_settings
+WHEN new.default_currency_code != old.default_currency_code
+BEGIN
+  SELECT RAISE(ABORT, 'ERR_CURRENCY_LOCKED: no se cambia la moneda con transacciones existentes')
+  WHERE EXISTS (SELECT 1 FROM transactions);
+END;
+
+-- ===== AUDITORIA APPEND-ONLY =====
+CREATE TRIGGER trg_audit_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'ERR_AUDIT_IMMUTABLE: audit_log es append-only'); END;
+CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'ERR_AUDIT_IMMUTABLE: audit_log es append-only'); END;
+
+-- ===== TRANSICIONES TERMINALES Y VERSIONADO (MATERIALIZADOS) =====
+CREATE TRIGGER trg_cycles_terminal_deleted BEFORE UPDATE ON cycles
+WHEN old.status = 'DELETED' AND new.status != 'DELETED'
+BEGIN SELECT RAISE(ABORT, 'ERR_INVALID_TRANSITION: DELETED es terminal'); END;
+CREATE TRIGGER trg_cycles_version_guard BEFORE UPDATE ON cycles
+WHEN new.version != old.version + 1
+BEGIN SELECT RAISE(ABORT, 'ERR_VERSION_CONFLICT: version obsoleta (optimistic locking)'); END;
+
+CREATE TRIGGER trg_categories_terminal_deleted BEFORE UPDATE ON categories
+WHEN old.status = 'DELETED' AND new.status != 'DELETED'
+BEGIN SELECT RAISE(ABORT, 'ERR_INVALID_TRANSITION: DELETED es terminal'); END;
+CREATE TRIGGER trg_categories_version_guard BEFORE UPDATE ON categories
+WHEN new.version != old.version + 1
+BEGIN SELECT RAISE(ABORT, 'ERR_VERSION_CONFLICT: version obsoleta (optimistic locking)'); END;
+
+CREATE TRIGGER trg_payment_methods_terminal_deleted BEFORE UPDATE ON payment_methods
+WHEN old.status = 'DELETED' AND new.status != 'DELETED'
+BEGIN SELECT RAISE(ABORT, 'ERR_INVALID_TRANSITION: DELETED es terminal'); END;
+CREATE TRIGGER trg_payment_methods_version_guard BEFORE UPDATE ON payment_methods
+WHEN new.version != old.version + 1
+BEGIN SELECT RAISE(ABORT, 'ERR_VERSION_CONFLICT: version obsoleta (optimistic locking)'); END;
+
+CREATE TRIGGER trg_budgets_terminal_deleted BEFORE UPDATE ON budgets
+WHEN old.status = 'DELETED' AND new.status != 'DELETED'
+BEGIN SELECT RAISE(ABORT, 'ERR_INVALID_TRANSITION: DELETED es terminal'); END;
+CREATE TRIGGER trg_budgets_version_guard BEFORE UPDATE ON budgets
+WHEN new.version != old.version + 1
+BEGIN SELECT RAISE(ABORT, 'ERR_VERSION_CONFLICT: version obsoleta (optimistic locking)'); END;
+
+CREATE TRIGGER trg_transactions_terminal_deleted BEFORE UPDATE ON transactions
+WHEN old.status = 'DELETED' AND new.status != 'DELETED'
+BEGIN SELECT RAISE(ABORT, 'ERR_INVALID_TRANSITION: DELETED es terminal'); END;
+CREATE TRIGGER trg_transactions_version_guard BEFORE UPDATE ON transactions
+WHEN new.version != old.version + 1
+BEGIN SELECT RAISE(ABORT, 'ERR_VERSION_CONFLICT: version obsoleta (optimistic locking)'); END;
+
+-- ===== OUTBOX DE SINCRONIZACION (MATERIALIZADOS) =====
+CREATE TRIGGER trg_cycles_outbox_insert AFTER INSERT ON cycles
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('CYCLE', new.id, 'INSERT'); END;
+CREATE TRIGGER trg_cycles_outbox_update AFTER UPDATE ON cycles
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('CYCLE', new.id, 'UPDATE'); END;
+
+CREATE TRIGGER trg_categories_outbox_insert AFTER INSERT ON categories
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('CATEGORY', new.id, 'INSERT'); END;
+CREATE TRIGGER trg_categories_outbox_update AFTER UPDATE ON categories
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('CATEGORY', new.id, 'UPDATE'); END;
+
+CREATE TRIGGER trg_payment_methods_outbox_insert AFTER INSERT ON payment_methods
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('PAYMENT_METHOD', new.id, 'INSERT'); END;
+CREATE TRIGGER trg_payment_methods_outbox_update AFTER UPDATE ON payment_methods
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('PAYMENT_METHOD', new.id, 'UPDATE'); END;
+
+CREATE TRIGGER trg_budgets_outbox_insert AFTER INSERT ON budgets
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('BUDGET', new.id, 'INSERT'); END;
+CREATE TRIGGER trg_budgets_outbox_update AFTER UPDATE ON budgets
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('BUDGET', new.id, 'UPDATE'); END;
+
+CREATE TRIGGER trg_transactions_outbox_insert AFTER INSERT ON transactions
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('TRANSACTION', new.id, 'INSERT'); END;
+CREATE TRIGGER trg_transactions_outbox_update AFTER UPDATE ON transactions
+BEGIN INSERT INTO sync_outbox(entity_type, entity_id, op) VALUES ('TRANSACTION', new.id, 'UPDATE'); END;
+
+-- ============================================================================
+-- CONSULTAS SPRINT 1 (SETTINGS, SEED, AUDITORIA, DIAGNOSTICO)
+-- ============================================================================
+
+selectAppSettings:
+SELECT * FROM app_settings WHERE id = 'APP_SETTINGS' AND status = 'ACTIVE';
+
+insertAppSettings:
+INSERT INTO app_settings(
+    id, cycle_frequency, billing_cutoff_day, billing_cutoff_day_2,
+    default_currency_code, device_id, status, version, created_at, updated_at
+) VALUES ('APP_SETTINGS', ?, ?, ?, ?, ?, 'ACTIVE', 1, ?, ?);
+
+insertAuditLog:
+INSERT INTO audit_log(
+    id, entity_type, entity_id, action, old_value, new_value, device_id, occurred_at, status, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?);
+
+insertPaymentMethod:
+INSERT INTO payment_methods(id, name, type, status, version, created_at, updated_at)
+VALUES (?, ?, ?, 'ACTIVE', 1, ?, ?);
+
+countActivePaymentMethods:
+SELECT COUNT(*) FROM payment_methods WHERE status = 'ACTIVE';
+
+insertCategory:
+INSERT INTO categories(id, parent_id, name, type, icon, color_hex, status, version, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', 1, ?, ?);
+
+countActiveCategories:
+SELECT COUNT(*) FROM categories WHERE status = 'ACTIVE';
+
+countAuditLogs:
+SELECT COUNT(*) FROM audit_log WHERE status = 'ACTIVE';
