@@ -44,8 +44,12 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":core:model"))
             implementation(project(":core:common"))
-            implementation(project(":core:database"))
+            api(project(":core:database"))
             implementation(project(":core:designsystem"))
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
+            implementation(libs.koin.core)
+            implementation(libs.koin.compose.viewmodel)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -60,6 +64,9 @@ kotlin {
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.kotlin.testJunit)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.turbine)
+            implementation(libs.sqldelight.sqlite.driver)
             implementation(libs.konsist)
         }
         getByName("androidDeviceTest").dependencies {
