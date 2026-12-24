@@ -42,6 +42,10 @@ kotlin {
             implementation(libs.compose.uiTooling)
         }
         commonMain.dependencies {
+            implementation(project(":core:model"))
+            implementation(project(":core:common"))
+            implementation(project(":core:database"))
+            implementation(project(":core:designsystem"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -53,6 +57,10 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.kotlin.testJunit)
+            implementation(libs.konsist)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)

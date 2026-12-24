@@ -16,7 +16,7 @@ Este documento define la metodología, el protocolo de desarrollo y los puntos d
    - Consulta `docs/context-map.md` para verificar los puertos y adaptadores autorizados.
    - Revisa `docs/adr/` y la sección 1.1 del Prompt Maestro. **Las decisiones D-01 a D-15 están cerradas y no se reabren sin un ADR formal.**
 3. **Inspección de Referencias:** Antes de duplicar patrones existentes, verifica `deviations.md` para no arrastrar prácticas prohibidas (como usar punto flotante, invocar `Clock.System.now()` directo o crear dependencias circulares entre features).
-4. **Verificación de Entorno:** Confirma que el árbol de trabajo esté limpio y estés posicionado en la fase de entrega correcta (§16 del Prompt Maestro).
+4. **Verificación de Entorno y Rama del Spec:** Confirma que el árbol de trabajo esté limpio, posiciónate en la rama del cambio activo de OpenSpec (`feat/<change-id>`, creándola con `git checkout -b feat/<change-id>` si no existe) y verifica la fase/sprint en curso (`docs/sprints-roadmap.md`).
 
 ---
 

@@ -1,6 +1,7 @@
 rootProject.name = "app-finanzas-personales"
 
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             mavenContent {
@@ -29,3 +30,7 @@ dependencyResolutionManagement {
 
 include(":androidApp")
 include(":shared")
+include(":core:model")
+include(":core:common")
+include(":core:database")
+include(":core:designsystem")
