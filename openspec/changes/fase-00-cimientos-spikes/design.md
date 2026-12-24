@@ -23,6 +23,8 @@ Se rige por el Prompt Maestro v2.0, las decisiones resueltas D-01 a D-15 y las r
 1. **Convention Plugins en `build-logic`:** Estandarizar la configuración de KMP, Android Library y Compose Multiplatform mediante plugins de Gradle Kotlin DSL.
 2. **Shared Kernel Físico:** El módulo `:core:database` centralizará las dependencias de SQLDelight y SQLCipher, aislándolo de los dominios.
 3. **Reglas Konsist como Código:** Las restricciones R1 a R13 se ejecutan como tests unitarios en `:shared-app` para fallar el build ante violaciones de capas.
+4. **Variante Pragmática de Módulos (ADR-009):** Consolidar inicialmente `reporting-local` y `cloud-sync` (`domain` + `impl` con paquetes `data`/`ui`) manteniendo límites de paquetes por Konsist para reducir tiempos de compilación en iOS.
+5. **Alcance OAuth Mínimo (ADR-011):** Analizar y priorizar el scope `https://www.googleapis.com/auth/drive.file` para operar sobre hojas creadas por la propia app y evitar auditorías CASA de Google.
 
 ## Risks / Trade-offs
 - **Riesgo:** SQLCipher nativo en iOS y VACUUM INTO bajo cifrado.

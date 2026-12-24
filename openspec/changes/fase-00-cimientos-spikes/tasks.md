@@ -19,6 +19,6 @@
 
 ## 4. Verificación y Cierre
 
-- [ ] 4.1 Compilar targets de Android e iOS (`assembleDebug` y `compileKotlinIosSimulatorArm64`).
+- [ ] 4.1 Compilar targets de Android e iOS (`compileDebugSources` y `compileKotlinIosSimulatorArm64`).
 - [ ] 4.2 Ejecutar pruebas de Konsist (`./gradlew :shared-app:test`).
 - [ ] 4.3 Ejecutar `openspec validate fase-00-cimientos-spikes`.

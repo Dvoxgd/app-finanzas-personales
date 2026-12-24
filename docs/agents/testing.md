@@ -95,3 +95,7 @@ Verifican en el pipeline de CI las reglas R1 a R13 descritas en `architecture.md
 - Que ningún módulo `:domain` contenga importaciones de Android, Compose, SQLite o Ktor.
 - Que ningún módulo `:features:X` dependa directamente de `:features:Y`.
 - Que no existan tipos `Double` ni `Float` en los paquetes de dominio o datos.
+
+### 2.7 Presupuesto de Rendimiento
+- **Objetivo Operativo Realista:** Con un dataset de **50,000 a 100,000 transacciones**, las consultas de roll-up jerárquico y listados paginados por *keyset* deben ejecutarse con una latencia **< 50 ms**.
+- **Prueba de Estrés Opcional (Fase 6):** El benchmark con 1,000,000 de filas se mantiene como prueba de estrés opcional para validar el comportamiento de los índices SQLite a gran escala.

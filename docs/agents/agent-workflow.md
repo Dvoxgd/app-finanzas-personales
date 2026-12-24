@@ -36,20 +36,25 @@ Este documento define la metodología, el protocolo de desarrollo y los puntos d
 Puedes ejecutar los siguientes comandos de forma autónoma en el entorno para validar tus cambios:
 
 ```bash
-# 1. Compilación de código Kotlin multiplataforma
-./gradlew compileKotlinIosArm64 compileKotlinJvm
+# 1. Configurar entorno JVM en macOS (JBR de Android Studio)
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
-# 2. Ejecución de pruebas unitarias y de arquitectura
+# 2. Compilación de targets multiplataforma (Android + iOS Simulator)
+./gradlew compileKotlinIosSimulatorArm64 compileDebugSources
+
+# 3. Ejecución de pruebas unitarias y de arquitectura
 ./gradlew testDebugUnitTest
-./gradlew iosSimulatorArm64Test
 
-# 3. Verificación de reglas arquitectónicas con Konsist
+# 4. Verificación de reglas arquitectónicas con Konsist
 ./gradlew :shared-app:test --tests "*KonsistArchitectureTest*"
 
-# 4. Verificación de estilo y análisis estático
+# 5. Verificación de estilo y análisis estático
 ./gradlew detekt ktlintCheck
 
-# 5. Estado del repositorio
+# 6. Validar integridad del cambio en OpenSpec
+openspec validate <nombre-del-cambio>
+
+# 7. Estado del repositorio
 git status
 git diff
 ```

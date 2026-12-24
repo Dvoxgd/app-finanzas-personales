@@ -58,6 +58,7 @@ El archivo de backup es un archivo binario estructurado para streaming y resiste
    - La Clave de Envoltura de Claves (KEK) se deriva de la frase de recuperación del usuario usando **Argon2id**.
    - Parámetros por defecto: `memoryKiB = 65536`, `iterations = 3`, `parallelism = 1`.
    - **Defensa contra Ataques DoS en Restore:** Antes de derivar KEK en un archivo descargado, se validan los parámetros de cabecera: rechazar si `memoryKiB > 262144` o `iterations > 10`.
+   - **Nota operativa para iOS:** La derivación Argon2id (64 MiB) debe ejecutarse en primer plano con gestión explícita del ciclo de vida (`UIApplication.beginBackgroundTask` si transiciona) para evitar que el sistema operativo termine el proceso por presión de memoria en segundo plano.
 2. **Autenticación de Integridad de Chunks (Anti-Tampering):**
    - El Additional Authenticated Data (AAD) de cada chunk contiene: `SHA-256(cabecera) + chunkIndex + isFinal`.
    - Reordenar, truncar, eliminar o alterar cualquier byte del backup hace fallar la autenticación de inmediato.
@@ -85,11 +86,18 @@ La restauración de un backup reemplaza la base de datos activa de forma segura 
 
 ---
 
+## 4.1 Respaldo y Restauración Local Offline (`.fpbk`)
+
+Sin depender de Google Drive ni de iniciar sesión con una cuenta de Google, el usuario puede exportar e importar el mismo archivo cifrado `.fpbk` directamente en el almacenamiento local del dispositivo (o iCloud Drive) mediante `FileExporter` (Storage Access Framework en Android / `UIDocumentPickerViewController` en iOS), aplicando exactamente el mismo envelope versionado y protocolo de restauración atómica de las secciones 3 y 4.
+
+---
+
 ## 5. Exportación a Google Sheets (Sincronización Unidireccional)
 
 1. **Modo Unidireccional (D-10):** La aplicación únicamente exporta del dispositivo hacia Google Sheets; jamás lee o importa cambios desde Sheets.
-2. **Prevención de Inyección de Fórmulas:** Toda escritura utiliza `valueInputOption = RAW` (prohibido `USER_ENTERED`).
-3. **Cursor Monotónico con Outbox:**
+2. **Alcance OAuth Mínimo (ADR-011):** Priorizar el alcance `https://www.googleapis.com/auth/drive.file` para operar exclusivamente sobre archivos y hojas de cálculo creadas por la propia aplicación, evitando scopes restringidos de lectura/escritura global que disparen auditorías CASA de Google.
+3. **Prevención de Inyección de Fórmulas:** Toda escritura utiliza `valueInputOption = RAW` (prohibido `USER_ENTERED`).
+4. **Cursor Monotónico con Outbox:**
    - La sincronización no depende de fechas (`updated_at` es susceptible a desfases horarios).
    - Depende de la tabla `sync_outbox` (autoincremental con triggers) y de `sync_state.last_outbox_id`.
-4. **Advertencia de Privacidad:** Antes de sincronizar o exportar a Sheets/Excel, la aplicación alerta explícitamente al usuario de que la hoja de cálculo contendrá sus finanzas en texto en claro en su cuenta de Google.
+5. **Advertencia de Privacidad:** Antes de sincronizar o exportar a Sheets/Excel, la aplicación alerta explícitamente al usuario de que la hoja de cálculo contendrá sus finanzas en texto en claro en su cuenta de Google.

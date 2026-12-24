@@ -76,6 +76,8 @@ $$\forall i: \quad \text{Cycle}[i].\text{endDate} + 1\text{ día} = \text{Cycle}
    - Cualquier corrección contable que afecte a un ciclo cerrado debe realizarse registrando una **Transacción de Ajuste** en un ciclo que se encuentre actualmente `OPEN`.
    - La transacción de ajuste contiene el campo `adjusts_transaction_id` apuntando a la transacción original (que puede residir en un ciclo cerrado).
    - **Regla para Presupuestos:** Los ingresos que sean de ajuste (`adjusts_transaction_id IS NOT NULL`) **se excluyen de la base de ingresos del ciclo** al calcular los límites de presupuestos porcentuales.
+3. **Acción Rápida «Duplicar Transacción» (MVP):**
+   - Permitida como atajo de productividad sin implementar motor de recurrencias (§18): crea una nueva transacción independiente en el ciclo `OPEN` vigente copiando monto, categoría, medio de pago y notas, asignando `occurred_at` y `local_date` actuales mediante `ClockProvider` y `TimeZoneProvider`.
 
 ---
 

@@ -41,6 +41,7 @@ Cuando necesites diseñar, programar o validar una tarea, dirígete **exclusivam
 | **Significado de términos del negocio y trampas conceptuales frecuentes** | [docs/agents/glossary.md](file:///Users/diegoapariciovela/Desktop/Diego/personal/proyectos/app-presupuesto/docs/agents/glossary.md) |
 | **Integración inter-contextos (Puertos y Adaptadores ACL)** | [docs/context-map.md](file:///Users/diegoapariciovela/Desktop/Diego/personal/proyectos/app-presupuesto/docs/context-map.md) |
 | **Decisiones Arquitectónicas Fundacionales (ADRs)** | [docs/adr/](file:///Users/diegoapariciovela/Desktop/Diego/personal/proyectos/app-presupuesto/docs/adr/) |
+| **Plan de Sprints, alcance por iteración y entregables (Vertical Slices)** | [docs/sprints-roadmap.md](file:///Users/diegoapariciovela/Desktop/Diego/personal/proyectos/app-presupuesto/docs/sprints-roadmap.md) |
 | **Especificación de origen completa** | [docs/Prompt Maestro v2.0...md](file:///Users/diegoapariciovela/Desktop/Diego/personal/proyectos/app-presupuesto/docs/Prompt%20Maestro%20v2.0%20-%20Finanzas%20Personales%20KMP%20CMP%20Local-First.md) |
 
 ---

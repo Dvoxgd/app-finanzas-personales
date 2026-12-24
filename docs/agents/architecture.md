@@ -55,6 +55,9 @@ root/
 └── app-ios/                         # Entrypoint iOS: Xcode wrapper, ComposeUIViewController
 ```
 
+### 1.1 Variante Pragmática de Build (ADR-009)
+Para reducir tiempos de compilación en iOS/KMP y evitar sobre-ingeniería temprana, se permite iniciar consolidando los features de soporte/genéricos (`reporting-local` y `cloud-sync`) en dos módulos (`domain` + `impl` con paquetes internos `data` y `ui`), manteniendo **estrictamente** los límites de paquetes verificados por Konsist (reglas R1–R13). Los contextos core (`cycle`, `accounting`, `budgeting`) conservan sus tres módulos físicos (`domain`, `data`, `ui`).
+
 ---
 
 ## 2. Flujos Canónicos
