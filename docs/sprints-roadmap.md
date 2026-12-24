@@ -48,7 +48,7 @@ Este documento define el plan de ejecución por **Vertical Slices** para el proy
 - **`:core:designsystem` y `:shared-app`:** Tokens UI, tema adaptativo Material3/Cupertino, `MoneyTextField`, `AlertBanner` y grafo de navegación raíz con Koin DI.
 
 ### Entregable Visible (Android e iOS)
-- **Onboarding Inicial:** Selección de moneda de instalación (`PEN`, `USD`, etc.) y día de corte (`1..31`), ejecutando la siembra inicial.
+- **Onboarding Inicial:** Selección de moneda de instalación (`PEN`, `USD`, etc.), frecuencia de ciclo (`CycleFrequency`: `MONTHLY` o `SEMIMONTHLY`) y 1 o 2 días de corte configurables, ejecutando la siembra inicial.
 - **Pantalla de Diagnóstico Local:** Muestra estado de cifrado SQLCipher, versión de esquema (`PRAGMA user_version`), tamaño de BD y resultado de `PRAGMA integrity_check`.
 
 ### Pruebas Obligatorias
@@ -61,7 +61,7 @@ Este documento define el plan de ejecución por **Vertical Slices** para el proy
 ## Sprint 2 — Ciclos Financieros y Catálogos (`sprint-02-ciclos-catalogos`)
 
 ### Implementación Técnica
-- **`:features:cycle`:** `Cycle` (Agregado), `CutoffCalculator` (puro, con *clamp* de fin de mes y bisiestos), `CycleContinuityService` (`verifyContinuity()`, ajuste de inicio/fin atómico), `EnsureCyclesUseCase`, `AdjustCycleDatesUseCase`, `CloseCycleUseCase` (`OPEN → CLOSED` irreversible), `DeleteLastCycleUseCase` y `ChangeCutoffDayUseCase`.
+- **`:features:cycle`:** `Cycle` (Agregado), `CutoffCalculator` (puro, con soporte `CycleFrequency` `MONTHLY`/`SEMIMONTHLY`, *clamp* de fin de mes y bisiestos), `CycleContinuityService` (`verifyContinuity()`, ajuste de inicio/fin atómico), `EnsureCyclesUseCase`, `AdjustCycleDatesUseCase`, `CloseCycleUseCase` (`OPEN → CLOSED` irreversible), `DeleteLastCycleUseCase` y `ChangeCutoffDayUseCase`.
 - **`:features:accounting` (Catálogos):** `Category` (jerarquía máx. 2 niveles, `child.type == parent.type`, inmutabilidad de tipo si tiene hijas/movimientos, borrado lógico en cascada transaccional que respeta ciclos `CLOSED`), `PaymentMethod` (`CASH`, `DEBIT`, `CREDIT`, `TRANSFER`, `OTHER`), `ACTIVE`/`INACTIVE`/`DELETED`.
 
 ### Entregable Visible (Android e iOS)

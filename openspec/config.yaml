@@ -30,6 +30,7 @@ rules:
 operations:
   apply:
     guidance:
+      - Crear y trabajar siempre en la rama Git del cambio (`git checkout -b feat/<change-id>`) antes de implementar código
       - Seguir ciclo Red-Green-Refactor
       - Validar con Konsist y pruebas unitarias antes de finalizar
       - Prohibido TODO, placeholders o fragmentos de código omitidos

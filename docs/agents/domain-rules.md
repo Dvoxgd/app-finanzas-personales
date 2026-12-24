@@ -44,12 +44,18 @@ fun divide(n: Long, d: Long): Long {
 
 ## 3. Ciclos Financieros Personalizados (`features:cycle`)
 
-### 3.1 Cálculo del Día de Corte (`CutoffCalculator`)
-- El usuario fija un `billing_cutoff_day` entre 1 y 31 (por ejemplo, 25).
-- El inicio del ciclo para un mes $M$ del año $Y$ se calcula como:
-  $$\text{startDate} = \text{LocalDate}(Y, M, \min(\text{cutoffDay}, \text{lengthOfMonth}(Y, M)))$$
-  *Ejemplo con corte 31 en febrero no bisiesto:* se ajusta (*clamp*) a `2027-02-28`. En año bisiesto, a `2028-02-29`.
-- La fecha de fin es el día anterior al inicio del siguiente ciclo: `endDate = nextCycle.startDate - 1 day`.
+### 3.1 Cálculo del Día de Corte (`CutoffCalculator` y `CycleFrequency`)
+- `app_settings` define la frecuencia de ciclos (`cycle_frequency`: `MONTHLY` o `SEMIMONTHLY`), `billing_cutoff_day` y `billing_cutoff_day_2` (opcional, usado solo en `SEMIMONTHLY`).
+- **Modalidad `MONTHLY`:** El usuario fija `billing_cutoff_day` entre `1` y `31` (por ejemplo, `24` o `25`).
+  - El inicio del ciclo para un mes $M$ del año $Y$ se calcula como:
+    $$\text{startDate} = \text{LocalDate}(Y, M, \min(\text{cutoffDay}, \text{lengthOfMonth}(Y, M)))$$
+    *Ejemplo con corte 31 en febrero no bisiesto:* se ajusta (*clamp*) a `2027-02-28`. En año bisiesto, a `2028-02-29`.
+    *Ejemplo con corte 24:* `2026-11-24` $\to$ `2026-12-23`.
+- **Modalidad `SEMIMONTHLY` (Quincenal):** El usuario fija dos días de corte configurables (`1 <= day1 <= 27` y `day1 < day2 <= 31`), garantizando que tras el *clamp* de febrero (28 días) siempre se cumpla `day1 < day2` y nunca existan ciclos de duración cero.
+  - Cada mes $M$ produce dos ciclos consecutivos: uno que inicia en `day1` (termina en `day2_clamped - 1`) y otro que inicia en `day2_clamped` (termina en `day1_mes_siguiente - 1`).
+  - *Ejemplo con cortes `13` y `24`:* `2026-11-13` $\to$ `2026-11-23` y `2026-11-24` $\to$ `2026-12-12`.
+- **Pagos adelantados o atrasados por feriados:** Se resuelven ajustando manualmente las fechas del ciclo específico (`is_manual_override = 1`) mediante `CycleContinuityService`, sin alterar la regla global.
+- La fecha de fin de todo ciclo es siempre el día anterior al inicio del siguiente: `endDate = nextCycle.startDate - 1 day`.
 
 ### 3.2 Invariante de Continuidad sin Huecos ni Solapamientos
 Para todos los ciclos ordenados por `startDate` donde `status != 'DELETED'`:
@@ -114,6 +120,7 @@ El motor reside en `BudgetEvaluationEngine` y se ejecuta como una **función pur
   - **`ThresholdWarning`:** $\text{proyectado} \times 10000 \ge \text{alertThresholdBps} \times \text{limite}$ y $\text{proyectado} \le \text{limite}$.
   - **`WithinSafeLimits`:** resto de casos.
 - El porcentaje de consumo (`consumptionBps`) solo se calcula para propósitos de visualización (mediante Half-Even); **jamás decide el estado de la alerta**.
+- **Nota de UX para ingresos irregulares / independientes:** Cuando un presupuesto `PERCENTAGE` se evalúa con `ingresosActivosDelCiclo == 0`, la UI expone un aviso informativo (*"Sin ingresos registrados aún en este ciclo"*) para evitar confusión visual con un sobregiro real sobre un presupuesto fijo.
 
 ### 6.4 Precedencia con Presupuestos Concurrentes (Padre e Hija)
 Si una transacción pertenece a una subcategoría que tiene presupuesto propio, y su categoría padre también tiene presupuesto, se evalúan ambos y el veredicto final adopta el **peor estado**:

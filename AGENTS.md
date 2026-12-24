@@ -54,14 +54,18 @@ El ciclo de desarrollo está gobernado estrictamente por **OpenSpec**:
    ```bash
    openspec list
    ```
-2. **Inspeccionar la especificación:**
+2. **Asegurar rama del spec:**
+   ```bash
+   git checkout -b feat/<active-change>   # o git checkout feat/<active-change> si ya existe
+   ```
+3. **Inspeccionar la especificación:**
    - Lee `openspec/changes/<active-change>/specs/` para conocer los requerimientos BDD (`Given/When/Then`).
    - Lee `openspec/changes/<active-change>/tasks.md` para identificar la siguiente tarea pendiente (`- [ ]`).
-3. **Desarrollo TDD:**
+4. **Desarrollo TDD:**
    - Primero escribe las pruebas basadas en la especificación.
    - Implementa el código mínimo para que compilen y pasen.
    - Ejecuta las verificaciones de arquitectura.
-4. **Validación formal:**
+5. **Validación formal:**
    - Marca la tarea completada en `tasks.md`.
    - Ejecuta: `openspec validate <active-change>` antes de reportar el trabajo al supervisor.
 
