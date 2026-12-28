@@ -1,0 +1,53 @@
+selectActiveCyclesOrdered:
+SELECT * FROM cycles
+WHERE status = 'ACTIVE'
+ORDER BY start_date ASC;
+
+selectCycleById:
+SELECT * FROM cycles
+WHERE id = ? AND status = 'ACTIVE';
+
+insertCycle:
+INSERT INTO cycles(
+    id, name, start_date, end_date, is_manual_override, state, status, version, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', 1, ?, ?);
+
+updateCycleDates:
+UPDATE cycles
+SET start_date = ?,
+    end_date = ?,
+    is_manual_override = ?,
+    version = version + 1,
+    updated_at = ?
+WHERE id = ? AND version = ?;
+
+closeCycle:
+UPDATE cycles
+SET state = 'CLOSED',
+    version = version + 1,
+    updated_at = ?
+WHERE id = ? AND version = ?;
+
+softDeleteCycle:
+UPDATE cycles
+SET status = 'DELETED',
+    version = version + 1,
+    updated_at = ?
+WHERE id = ? AND version = ?;
+
+countActiveTransactionsForCycle:
+SELECT COUNT(*) FROM transactions
+WHERE cycle_id = ? AND status = 'ACTIVE';
+
+countNonDeletedBudgetsForCycle:
+SELECT COUNT(*) FROM budgets
+WHERE cycle_id = ? AND status != 'DELETED';
+
+updateAppSettingsCutoff:
+UPDATE app_settings
+SET cycle_frequency = ?,
+    billing_cutoff_day = ?,
+    billing_cutoff_day_2 = ?,
+    version = version + 1,
+    updated_at = ?
+WHERE id = 'APP_SETTINGS' AND version = ?;

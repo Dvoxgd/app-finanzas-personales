@@ -1,0 +1,28 @@
+selectNonDeletedPaymentMethods:
+SELECT * FROM payment_methods
+WHERE status != 'DELETED'
+ORDER BY name ASC;
+
+selectActivePaymentMethods:
+SELECT * FROM payment_methods
+WHERE status = 'ACTIVE'
+ORDER BY name ASC;
+
+selectPaymentMethodById:
+SELECT * FROM payment_methods
+WHERE id = ?;
+
+updatePaymentMethodDetails:
+UPDATE payment_methods
+SET name = ?,
+    type = ?,
+    version = version + 1,
+    updated_at = ?
+WHERE id = ? AND version = ?;
+
+updatePaymentMethodStatus:
+UPDATE payment_methods
+SET status = ?,
+    version = version + 1,
+    updated_at = ?
+WHERE id = ? AND version = ?;

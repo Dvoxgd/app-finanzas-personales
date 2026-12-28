@@ -42,6 +42,31 @@ class KonsistArchitectureTest {
     }
 
     @Test
+    fun `R2 - features must not depend directly on other features`() {
+        val featureRegex = Regex("^org\\.finanzaspersonales\\.features\\.([^.]+)\\.")
+        projectScope
+            .files
+            .filter { file -> file.packagee?.name?.startsWith("org.finanzaspersonales.features.") == true }
+            .assertFalse { file ->
+                val ownerFeature = featureRegex.find(file.packagee?.name.orEmpty())?.groupValues?.get(1)
+                file.imports.any { imp ->
+                    val targetFeature = featureRegex.find(imp.name)?.groupValues?.get(1)
+                    targetFeature != null && targetFeature != ownerFeature
+                }
+            }
+    }
+
+    @Test
+    fun `R4 - ui packages must not import data packages`() {
+        projectScope
+            .files
+            .filter { file -> file.packagee?.name?.contains(".ui") == true }
+            .assertFalse { file ->
+                file.imports.any { imp -> imp.name.contains(".data.") }
+            }
+    }
+
+    @Test
     fun `R6 - core modules must not import features packages`() {
         projectScope
             .files
